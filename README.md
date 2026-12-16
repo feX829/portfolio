@@ -11,10 +11,10 @@ Termux and CodeSnack IDE — just a phone and a lot of curiosity.
 File: `ETL-ibge.py`
 
 A complete ETL pipeline using real data from the official Brazilian
-statistics API (IBGE). It loads district data, recursively cleans
-malformed JSON (whitespace in keys at any nesting depth), flattens
-5-level nested dictionaries into clean columns, and exports an
-Excel-ready CSV.
+statistics API (IBGE). It loads a **pre-downloaded district JSON from disk**,
+recursively cleans malformed JSON (whitespace in keys at any nesting depth),
+flattens 5-level nested dictionaries into clean columns, and exports an
+Excel-ready CSV. Runs fully offline.
 
 What I learned here:
 
@@ -24,6 +24,48 @@ What I learned here:
 - Debugging silent failures: a column full of `N/A` means a wrong key
   in the path, not missing data
 - Building reusable pipelines: the same code works for any municipality
+
+### 🌐 Live IBGE Pipeline (interactive)
+
+File: `pipeline_completo.py`
+
+The evolution of the ETL above. Instead of reading a static JSON, this one
+**hits the live IBGE API**, asks which municipality you want at runtime,
+and produces both a raw JSON cache and a clean CSV — fully reusable for
+any Brazilian city with zero code changes.
+
+How it works:
+
+1. Prompts for the IBGE code (7 digits) and a base filename
+2. Fetches live data from `servicodados.ibge.gov.br` with proper headers
+3. Recursively cleans the JSON (reuses the same cleaning logic from the ETL)
+4. Extracts the state (UF) **before** flattening the municipality name —
+   order matters, or the nested dict gets overwritten and the UF is lost
+5. Guards invalid codes: the API returns HTTP 200 with an empty list,
+   so a clear error is raised instead of a silent `KeyError`
+6. Saves `{name}.json` (raw cache) + `{name}-dados.csv` (clean table)
+
+Validated municipalities:
+
+| City | Code | Districts |
+|------|------|-----------|
+| São Paulo | 3550308 | 96 |
+| Rio de Janeiro | 3304557 | 1 |
+| Belo Horizonte | 3106200 | 3 |
+| Salvador | 2927408 | *(fill in)* |
+
+What I learned here:
+
+- Consuming a real REST API with `requests` + custom headers
+- Turning a hardcoded script into an interactive CLI with `input()`
+- Reusing the recursive cleaner across two different projects
+- Keeping the district field (`df['distrito'] = df['nome']`) instead of
+  exporting 96 identical rows of the city name
+- Independent AI audit: ran against 5 cities + an invalid code,
+  core logic approved, edge cases fixed from the report
+
+> This is the project that started as a hardcoded script and became a
+> universal tool — the moment I understood what a reusable function really means.
 
 ### Municipality Fetcher (work in progress)
 
@@ -74,13 +116,21 @@ data engineering.
 
 ```
 pip install requests pandas
+
+# offline ETL (needs a local JSON)
 python ETL-ibge.py
+
+# live interactive pipeline
+python pipeline_completo.py
 ```
 
 ## Roadmap
 
 - [x] Export results to CSV
 - [x] Reuse the pipeline with a different city (Rio de Janeiro)
+- [x] Validate with 4 municipalities (SP, RJ, BH, Salvador)
+- [x] Interactive input instead of hardcoded values
+- [x] Guard against invalid IBGE codes
 - [ ] Finish the multi-city fetcher
 - [ ] Add pagination to the quote scraper
 - [ ] Unit tests for the recursive cleaner
